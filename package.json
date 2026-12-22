@@ -16,11 +16,13 @@
     "build:installer": "npm run build:react && electron-builder --win nsis",
     "build:mac": "npm run build:react && electron-builder --mac",
     "build:mac:dir": "npm run build:react && electron-builder --mac --dir",
+    "mcp": "node scripts/mcp-server.js",
     "test": "node --test test/*.test.js",
     "pack": "electron-builder --dir",
     "zip": "node scripts/make-zip.js"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "axios": "^1.13.2"
   },
   "devDependencies": {

@@ -48,9 +48,11 @@ function SettingsPage() {
   const [proxyDraft, setProxyDraft] = useState(null);
   const [testResult, setTestResult] = useState(null);
   const [testing, setTesting] = useState(false);
+  const [apiStatus, setApiStatus] = useState(null);
 
   useEffect(() => {
     window.electronAPI.getSettings().then(setSettings);
+    if (window.electronAPI.getApiStatus) window.electronAPI.getApiStatus().then(setApiStatus);
   }, []);
 
   const update = (key, value) => {
@@ -67,6 +69,7 @@ function SettingsPage() {
     const res = await window.electronAPI.saveSettings(settings);
     if (res && res.success) {
       setSaved(true);
+      if (window.electronAPI.getApiStatus) setApiStatus(await window.electronAPI.getApiStatus());
       setTimeout(() => setSaved(false), 2000);
     }
   };
@@ -120,6 +123,11 @@ function SettingsPage() {
 
   const proxyInfo = describeProxy(settings);
   const mode = proxyDraft ? proxyDraft.proxy_mode : 'system';
+  const copyApiConfig = async () => {
+    if (!apiStatus?.baseUrl || !apiStatus?.token) return;
+    const value = JSON.stringify({ baseUrl: apiStatus.baseUrl, token: apiStatus.token }, null, 2);
+    try { await navigator.clipboard.writeText(value); } catch (_) {}
+  };
 
   return (
     <div className="settings-container">
@@ -202,6 +210,39 @@ function SettingsPage() {
           </div>
           <p className="settings-hint">
             本机有代理（Clash / V2rayN 等）时在这里填上，解析剧集与下载视频都会走该代理。保存后立即生效，无需重启。
+          </p>
+        </div>
+
+        <div className="settings-group">
+          <label className="settings-label">本地 API</label>
+          <label className="proxy-switch-row">
+            <input
+              type="checkbox"
+              checked={settings.api_enabled !== false}
+              onChange={(e) => update('api_enabled', e.target.checked)}
+            />
+            <span className="proxy-switch-text">
+              启动本地 API 服务
+              <em>仅监听 127.0.0.1，供其他本机项目调用搜索、详情、下载和任务状态</em>
+            </span>
+          </label>
+          <div className="folder-row mt8">
+            <input
+              type="number"
+              className="input-field"
+              min="1024"
+              max="65535"
+              value={settings.api_port || 17890}
+              disabled={settings.api_enabled === false}
+              onChange={(e) => update('api_port', parseInt(e.target.value, 10) || 17890)}
+            />
+            <button className="btn btn-outline" onClick={copyApiConfig} disabled={!apiStatus?.running}>
+              复制 API 配置
+            </button>
+          </div>
+          <p className="settings-hint">
+            {apiStatus?.running ? `运行中：${apiStatus.baseUrl}` : '保存后启动 API 服务'}
+            {apiStatus?.descriptorPath ? ` · 配置文件：${apiStatus.descriptorPath}` : ''}
           </p>
         </div>
 

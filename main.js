@@ -16,6 +16,7 @@ const axios = require('axios');
 
 const hongguo = require('./src/native/hongguo');
 const providers = require('./src/native/providers');
+const { createApiServer } = require('./src/native/api-server');
 const store = require('./src/store');
 const { getBinaryName, getFfmpegCandidates, getFfmprobeCandidates } = require('./src/platform');
 const APP_VERSION = app.getVersion() || '1.0.0';
@@ -26,6 +27,7 @@ let mainWindow = null;
 let authWindow = null;
 let authSyncTimer = null;
 let dramadunyamWindow = null;
+let apiServer = null;
 const AUTH_PARTITION = 'persist:short-drama-auth';
 const DRAMADUNYAM_PARTITION = 'persist:dramadunyam';
 const authCookieHeaders = {};
@@ -309,6 +311,8 @@ function getDefaultSettings() {
     proxy_port: 7890,
     proxy_username: '',
     proxy_password: '',
+    api_enabled: true,
+    api_port: 17890,
   };
 }
 
@@ -868,6 +872,7 @@ function sendToRenderer(channel, payload) {
   if (mainWindow && mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
     mainWindow.webContents.send(channel, payload);
   }
+  if (apiServer) apiServer.publish(channel, payload);
 }
 
 // ===== IPC：红果解析与批量下载 =====
@@ -2486,6 +2491,127 @@ function enqueueProviderEpisodes({ provider, seriesId, seriesTitle, cover, episo
   return created;
 }
 
+function serializableDownloadTask(task) {
+  if (!task) return null;
+  const copy = { ...task };
+  delete copy.cancelSource;
+  delete copy.writer;
+  return copy;
+}
+
+async function restartLocalApiServer(settings = getCurrentSettings()) {
+  if (apiServer) {
+    await apiServer.stop();
+    apiServer = null;
+  }
+  if (settings.api_enabled === false) return { running: false };
+
+  apiServer = createApiServer({
+    userDataDir: app.getPath('userData'),
+    version: APP_VERSION,
+    port: Number(settings.api_port) || 17890,
+    handlers: {
+      sources: () => [
+        { provider: 'hongguo', providerName: '红果视频', available: true },
+        ...Object.entries(providers.PROVIDER_LABELS).map(([provider, providerName]) => ({ provider, providerName, available: true })),
+      ],
+      search: async (body = {}) => {
+        const keyword = String(body.keyword || '').trim();
+        if (!keyword) throw new Error('请输入剧名关键词');
+        const result = await providers.searchAll(keyword);
+        const source = String(body.source || '').trim();
+        if (!source || source === 'all') return result;
+        return {
+          ...result,
+          sources: result.sources.filter((item) => item.provider === source),
+          results: result.results.filter((item) => item.provider === source),
+        };
+      },
+      resolve: (item) => providers.resolve(item),
+      download: async (body = {}) => {
+        const count = enqueueProviderEpisodes(body);
+        if (!count) throw new Error('没有可直接下载的分集');
+        return { count, requested: Array.isArray(body.episodes) ? body.episodes.length : 0 };
+      },
+      hongguoResolve: async (body = {}) => {
+        const input = body.input || body.seriesId || body.series_id;
+        const seriesId = await hongguo.resolveSeriesId(input);
+        const data = await hongguo.fetchEpisodeList(seriesId);
+        upsertSeriesRegistry(data);
+        return data;
+      },
+      hongguoDownload: async (body = {}) => {
+        const episodes = Array.isArray(body.episodes) ? body.episodes : [];
+        if (!episodes.length) throw new Error('未选择集数');
+        const count = enqueueEpisodes({
+          seriesId: body.seriesId || body.series_id,
+          seriesTitle: body.seriesTitle || body.series_title,
+          episodes,
+          cover: body.cover,
+        });
+        return { count, requested: episodes.length };
+      },
+      listTasks: () => downloadTasks.map(serializableDownloadTask),
+      queueStatus: () => ({ active: activeDownloads, queued: downloadQueue.length, maxConcurrent: MAX_CONCURRENT_DOWNLOADS }),
+      stopTask: async (taskId) => {
+        const task = downloadTasks.find((item) => String(item.id) === String(taskId));
+        if (!task) return { success: false, error: '任务不存在' };
+        task.cancelled = true;
+        if (task.cancelSource) { try { task.cancelSource.cancel('API 停止下载'); } catch (_) {} }
+        if (task.writer) { try { task.writer.end(); } catch (_) {} }
+        if (task.childPid) { try { process.kill(task.childPid, 'SIGTERM'); } catch (_) {} }
+        task.status = 'stopped';
+        task.error = '';
+        task.endTime = Date.now();
+        delete task.cancelSource;
+        delete task.writer;
+        delete task.childPid;
+        saveDownloadTasks();
+        sendToRenderer('download-stopped', { id: task.id, path: task.savePath });
+        return { success: true };
+      },
+      retryTask: async (taskId) => {
+        const task = downloadTasks.find((item) => String(item.id) === String(taskId));
+        if (!task) return { success: false, error: '任务不存在' };
+        if (task.savePath && fs.existsSync(task.savePath)) { try { fs.unlinkSync(task.savePath); } catch (_) {} }
+        task.status = 'pending';
+        task.progress = 0;
+        task.receivedBytes = 0;
+        task.totalBytes = 0;
+        task.cancelled = false;
+        delete task.error;
+        delete task.cancelSource;
+        delete task.writer;
+        if (!downloadQueue.some((item) => item.id === task.id)) downloadQueue.push(task);
+        saveDownloadTasks();
+        processDownloadQueue();
+        return { success: true };
+      },
+      pauseQueue: () => ({ count: pauseAllTasks() }),
+      resumeQueue: () => ({ count: resumeAllTasks() }),
+      authStatus: async () => {
+        const status = {};
+        for (const provider of Object.keys(AUTH_SITES)) {
+          const header = await syncPlatformAuthCookies(provider);
+          const probed = await probePlatformAuth(provider);
+          status[provider] = { provider, providerName: AUTH_SITES[provider].name, loggedIn: probed || !!authLoginFlags[provider], hasCookies: !!header };
+        }
+        return status;
+      },
+      openDramaDunyam: openDramaDunyamVerificationWindow,
+    },
+  });
+  try {
+    const descriptor = await apiServer.start();
+    console.log(`[API] 本地 API 已启动：${descriptor.baseUrl}`);
+    return { ...descriptor, running: true };
+  } catch (error) {
+    console.error('[API] 启动失败:', error.message);
+    apiServer = null;
+    return { success: false, error: error.message, running: false };
+  }
+}
+
 providers.setDramaDunyamBrowserAdapter({
   search: dramaDunyamBrowserSearch,
   resolve: dramaDunyamBrowserResolve,
@@ -2662,11 +2788,14 @@ ipcMain.handle('save-settings', async (event, settings) => {
     store.saveSettings(merged);
     getCurrentSettings(); // 刷新并发数
     await applyProxySettings(merged); // 立即生效，无需重启
+    await restartLocalApiServer(merged);
     return { success: true };
   } catch (error) {
     return { success: false, error: error.message };
   }
 });
+
+ipcMain.handle('get-api-status', () => apiServer ? apiServer.getStatus() : { running: false });
 
 // ===== IPC：网络代理 =====
 ipcMain.handle('get-proxy-status', async () => {
@@ -3225,6 +3354,7 @@ app.whenReady().then(async () => {
 
   // 代理必须在创建窗口、发起任何请求之前生效
   await applyProxySettings(settings);
+  await restartLocalApiServer(settings);
 
   // 启动后自动接着跑「等待中」的任务（上次未下完的队列），无需手动点启动
   const resumed = enqueuePendingTasks();
@@ -3238,6 +3368,10 @@ app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
+
+app.on('will-quit', () => {
+  if (apiServer) apiServer.stop();
 });
 
 app.on('window-all-closed', () => {

@@ -116,6 +116,65 @@ DramaDownloader-1.1.0-windows-x64-portable.exe
 
 Windows 交叉构建是否能直接生成安装包取决于本机的 Wine 和 electron-builder 环境。便携版通常更适合在 macOS 上先生成并测试。
 
+## 本地 API 和 MCP
+
+桌面客户端启动后默认开启本地 API，只监听 `127.0.0.1`。端口默认为 `17890`，如果端口被占用会自动选择可用端口。服务描述文件位于应用数据目录的 `api.json`，其中包含 `baseUrl` 和 Bearer Token。
+
+主要接口如下：
+
+```text
+GET  /api/v1/health
+GET  /api/v1/sources
+POST /api/v1/search
+POST /api/v1/series/resolve
+POST /api/v1/downloads
+GET  /api/v1/downloads
+GET  /api/v1/downloads/:id
+POST /api/v1/downloads/:id/stop
+POST /api/v1/downloads/:id/retry
+GET  /api/v1/events
+POST /api/v1/dramadunyam/verification/open
+```
+
+除健康检查外的接口都需要：
+
+```http
+Authorization: Bearer <token>
+```
+
+例如，其他项目可以读取 `api.json` 后调用：
+
+```bash
+curl -X POST "$BASE_URL/search" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"keyword":"霸道"}'
+```
+
+仓库内还提供 MCP stdio bridge。它会自动读取 API 描述文件，并把 MCP 工具转换成本地 API 调用：
+
+```bash
+npm install
+npm run mcp
+```
+
+MCP 工具包括 `drama_search`、`drama_get_series`、`drama_download`、`drama_list_downloads`、`drama_task_status`、`drama_stop`、`drama_retry` 和 `drama_open_verification`。
+
+MCP 客户端配置示例：
+
+```json
+{
+  "mcpServers": {
+    "short-drama-downloader": {
+      "command": "node",
+      "args": ["/path/to/DramaDownloader/scripts/mcp-server.js"]
+    }
+  }
+}
+```
+
+API 不提供播放接口，只覆盖当前版本的搜索、详情、下载和任务管理。DramaDunyam 的人工验证仍需用户在客户端窗口中完成。
+
 ## 来源与许可证
 
 本项目直接基于 [zhenyong97/hongguo-downloader](https://github.com/zhenyong97/hongguo-downloader) 改造，该项目的上游为 [327044572/hongguo-downloader](https://github.com/327044572/hongguo-downloader)。来源、修改范围和许可证要求见 [NOTICE](NOTICE)。

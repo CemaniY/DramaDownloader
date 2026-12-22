@@ -105,6 +105,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectFolder: () => ipcRenderer.invoke('select-folder'),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
+  getApiStatus: () => ipcRenderer.invoke('get-api-status'),
 
   // 网络代理
   getProxyStatus: () => ipcRenderer.invoke('get-proxy-status'),
