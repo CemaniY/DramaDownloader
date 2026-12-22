@@ -64,6 +64,16 @@ async function main() {
     inputSchema: { keyword: z.string().min(1), source: z.string().optional() },
   }, async ({ keyword, source }) => textResult(await request('POST', '/search', { keyword, source })));
 
+  server.registerTool('drama_sources', {
+    description: '列出当前客户端可用的短剧来源。',
+    inputSchema: {},
+  }, async () => textResult(await request('GET', '/sources')));
+
+  server.registerTool('drama_auth_status', {
+    description: '查询受限来源的登录授权状态。',
+    inputSchema: {},
+  }, async () => textResult(await request('GET', '/auth/status')));
+
   server.registerTool('drama_get_series', {
     description: '获取一个搜索结果的剧集详情和可下载分集。',
     inputSchema: { item: z.record(z.any()) },
@@ -84,6 +94,36 @@ async function main() {
     description: '查询下载任务列表，可按状态筛选。',
     inputSchema: { status: z.string().optional() },
   }, async ({ status }) => textResult(await request('GET', `/downloads${status ? `?status=${encodeURIComponent(status)}` : ''}`)));
+
+  server.registerTool('drama_queue_status', {
+    description: '查询下载队列的运行和等待数量。',
+    inputSchema: {},
+  }, async () => textResult(await request('GET', '/queue')));
+
+  server.registerTool('drama_pause_queue', {
+    description: '暂停下载队列中尚未完成的任务。',
+    inputSchema: {},
+  }, async () => textResult(await request('POST', '/queue/pause', {})));
+
+  server.registerTool('drama_resume_queue', {
+    description: '恢复已暂停的下载任务。',
+    inputSchema: {},
+  }, async () => textResult(await request('POST', '/queue/resume', {})));
+
+  server.registerTool('drama_hongguo_resolve', {
+    description: '解析红果视频剧集并获取分集列表。',
+    inputSchema: { input: z.union([z.string(), z.number()]) },
+  }, async ({ input }) => textResult(await request('POST', '/hongguo/resolve', { input })));
+
+  server.registerTool('drama_hongguo_download', {
+    description: '提交红果视频分集下载任务。',
+    inputSchema: {
+      seriesId: z.union([z.string(), z.number()]),
+      seriesTitle: z.string(),
+      cover: z.string().optional(),
+      episodes: z.array(z.record(z.any())).min(1),
+    },
+  }, async (payload) => textResult(await request('POST', '/hongguo/download', payload)));
 
   server.registerTool('drama_task_status', {
     description: '查询单个下载任务状态。',
