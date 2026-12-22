@@ -110,8 +110,8 @@ node scripts/prepare-release-assets.js
 当前版本的发布资产命名示例：
 
 ```text
-DramaDownloader-1.1.0-mac-arm64.dmg
-DramaDownloader-1.1.0-windows-x64-portable.exe
+DramaDownloader-1.2.0-mac-arm64.dmg
+DramaDownloader-1.2.0-windows-x64-portable.exe
 ```
 
 Windows 交叉构建是否能直接生成安装包取决于本机的 Wine 和 electron-builder 环境。便携版通常更适合在 macOS 上先生成并测试。
