@@ -13,7 +13,6 @@ Windows 和 macOS 桌面端短剧搜索、选集与批量下载工具，保留�
 - 保留红果视频的浏览、搜索、详情解析和下载功能
 - 提供下载队列、暂停、重试、打开文件夹和文件清理
 - 支持 FreeDrama.ai、Gcrush 的站点登录授权
-- DramaDunyam 遇到 Cloudflare Turnstile 时提供独立的人工验证窗口
 - 支持设置下载目录、命名格式、并发数和网络代理
 
 本版本只保留搜索和下载流程，不提供内置视频播放器、在线播放和播放进度功能。
@@ -27,7 +26,6 @@ Windows 和 macOS 桌面端短剧搜索、选集与批量下载工具，保留�
 | Gcrush | 公开作品和分集接口 | 免费分集支持 | 受限分集需要站点授权 |
 | 久久看剧 Souju5 | HTML 搜索和详情 | 展示网盘外链 | 需要在夸克或百度网盘中完成后续操作 |
 | Narto Drama | 公开搜索、详情和集数 | 支持短时媒体地址 | 源站不可用时需要稍后重试 |
-| DramaDunyam | 需要人工验证 | 由站点页面处理 | 点击“打开人工验证窗口”，在窗口中完成 Cloudflare 验证或直接操作站点 |
 
 下载目录默认位于设置中的下载目录下。
 
@@ -46,15 +44,6 @@ Windows 和 macOS 桌面端短剧搜索、选集与批量下载工具，保留�
 3. 点击结果打开详情侧边栏。
 4. 选择可下载分集，点击“下载选中”。
 5. 在“下载管理”查看进度、暂停、重试或打开文件夹。
-
-### DramaDunyam 人工验证
-
-1. 先执行一次全平台搜索。
-2. 来源状态出现 DramaDunyam 的 Cloudflare 提示后，点击“打开人工验证窗口”。
-3. 在独立窗口中完成站点要求的人工验证，或直接使用站点页面搜索。
-4. 回到客户端重新执行搜索。
-
-客户端不会代替用户完成验证码，也不会绕过站点验证。
 
 ### 站点登录
 
@@ -133,7 +122,6 @@ GET  /api/v1/downloads/:id
 POST /api/v1/downloads/:id/stop
 POST /api/v1/downloads/:id/retry
 GET  /api/v1/events
-POST /api/v1/dramadunyam/verification/open
 ```
 
 除健康检查外的接口都需要：
@@ -158,7 +146,7 @@ npm install
 npm run mcp
 ```
 
-MCP 工具包括 `drama_search`、`drama_get_series`、`drama_download`、`drama_list_downloads`、`drama_task_status`、`drama_stop`、`drama_retry` 和 `drama_open_verification`。
+
 
 MCP 客户端配置示例：
 
@@ -173,7 +161,7 @@ MCP 客户端配置示例：
 }
 ```
 
-API 不提供播放接口，只覆盖当前版本的搜索、详情、下载和任务管理。DramaDunyam 的人工验证仍需用户在客户端窗口中完成。
+
 
 ## 来源与许可证
 

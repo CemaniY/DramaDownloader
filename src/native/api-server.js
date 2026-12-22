@@ -180,7 +180,6 @@ function createApiServer(options = {}) {
       if (pathname === `${base}/hongguo/download`) return json(res, 200, success(await handlers.hongguoDownload?.(body), id));
       if (pathname === `${base}/queue/pause`) return json(res, 200, success(await handlers.pauseQueue?.(), id));
       if (pathname === `${base}/queue/resume`) return json(res, 200, success(await handlers.resumeQueue?.(), id));
-      if (pathname === `${base}/dramadunyam/verification/open`) return json(res, 200, success(await handlers.openDramaDunyam?.(), id));
       if (pathname.startsWith(`${base}/auth/`) && pathname.endsWith('/open')) {
         const provider = decodeURIComponent(pathname.slice(`${base}/auth/`.length, -'/open'.length));
         return json(res, 200, success(await handlers.authOpen?.(provider), id));

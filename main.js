@@ -26,10 +26,8 @@ const APP_TITLE = '短漫剧下载器';
 let mainWindow = null;
 let authWindow = null;
 let authSyncTimer = null;
-let dramadunyamWindow = null;
 let apiServer = null;
 const AUTH_PARTITION = 'persist:short-drama-auth';
-const DRAMADUNYAM_PARTITION = 'persist:dramadunyam';
 const authCookieHeaders = {};
 const authLoginFlags = {};
 const authProbeFlags = {};
@@ -37,186 +35,6 @@ const AUTH_SITES = {
   freedrama: { name: 'FreeDrama.ai', url: 'https://freedrama.ai/', domains: ['freedrama.ai', '.freedrama.ai'] },
   gcrush: { name: 'Gcrush', url: 'https://www.gcrush.com/zh-CN/login/', domains: ['gcrush.com', '.gcrush.com'] },
 };
-
-const DRAMADUNYAM_URL = 'https://dramadunyam.com/zh/';
-const DRAMADUNYAM_UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-
-function getDramaDunyamWindow() {
-  if (dramadunyamWindow && !dramadunyamWindow.isDestroyed()) return dramadunyamWindow;
-  dramadunyamWindow = new BrowserWindow({
-    width: 1100,
-    height: 820,
-    minWidth: 760,
-    minHeight: 560,
-    show: false,
-    title: 'DramaDunyam 人工验证',
-    parent: mainWindow || undefined,
-    autoHideMenuBar: true,
-    webPreferences: {
-      session: session.fromPartition(DRAMADUNYAM_PARTITION),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  });
-  dramadunyamWindow.on('closed', () => { dramadunyamWindow = null; });
-  return dramadunyamWindow;
-}
-
-async function openDramaDunyamVerificationWindow() {
-  const win = getDramaDunyamWindow();
-  const currentUrl = win.webContents.getURL();
-  if (!currentUrl || !currentUrl.startsWith('https://dramadunyam.com/')) {
-    try { await win.loadURL(DRAMADUNYAM_URL, { userAgent: DRAMADUNYAM_UA }); } catch (error) {
-      console.warn('[DramaDunyam] 人工验证窗口加载失败:', error.message);
-    }
-  }
-  win.show();
-  win.focus();
-  return { success: true, opened: true };
-}
-
-function dramaDunyamPageBlocked(page) {
-  const text = String(page?.bodyText || page?.title || '');
-  return /cloudflare|turnstile|正在进行安全验证|verify you are human|attention required/i.test(text);
-}
-
-async function dramaDunyamBrowserSearch(keyword) {
-  const win = getDramaDunyamWindow();
-  const currentUrl = win.webContents.getURL();
-  if (!currentUrl || !/^https:\/\/dramadunyam\.com\/(?:zh\/?|)$/i.test(currentUrl)) {
-    try { await win.loadURL(DRAMADUNYAM_URL, { userAgent: DRAMADUNYAM_UA }); } catch (error) {
-      console.warn('[DramaDunyam] 搜索页加载异常:', error.message);
-    }
-    win.show();
-    win.focus();
-  }
-  const safeKeyword = JSON.stringify(String(keyword || '').trim());
-  let submitted;
-  try {
-    submitted = await win.webContents.executeJavaScript(`(() => {
-      const bodyText = document.body ? document.body.innerText || '' : '';
-      if (/cloudflare|turnstile|正在进行安全验证|verify you are human|attention required/i.test(bodyText)) {
-        return { blocked: true, title: document.title || '', bodyText };
-      }
-      const input = document.querySelector('input[type="search"], input[name*="search" i], input[placeholder*="search" i], input[placeholder*="搜索" i]');
-      if (!input) return { submitted: false, title: document.title || '', bodyText };
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-      if (setter) setter.call(input, ${safeKeyword}); else input.value = ${safeKeyword};
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      const form = input.closest('form');
-      if (form) {
-        if (typeof form.requestSubmit === 'function') form.requestSubmit(); else form.submit();
-      } else {
-        const button = input.parentElement?.querySelector('button[type="submit"], button, [role="button"]');
-        if (button) button.click(); else input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
-      }
-      return { submitted: true };
-    })()`, true);
-  } catch (error) {
-    throw new Error(`DramaDunyam 页面不可用：${error.message}`);
-  }
-  if (submitted?.blocked) throw new Error('DramaDunyam 被 Cloudflare Turnstile 拦截，请在人工验证窗口中完成验证后重新搜索');
-  if (!submitted?.submitted) throw new Error('DramaDunyam 页面没有找到搜索框，请先在人工验证窗口中完成验证并打开站点首页');
-
-  const result = await win.webContents.executeJavaScript(`(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 2800));
-    const blockedText = document.body ? document.body.innerText || '' : '';
-    if (/cloudflare|turnstile|正在进行安全验证|verify you are human|attention required/i.test(blockedText)) {
-      return { blocked: true, title: document.title || '', bodyText: blockedText };
-    }
-    const out = [];
-    const seen = new Set();
-    for (const anchor of Array.from(document.querySelectorAll('a[href]'))) {
-      const href = anchor.href || '';
-      let parsed;
-      try { parsed = new URL(href, location.href); } catch (_) { continue; }
-      if (parsed.origin !== location.origin) continue;
-      const path = (parsed.pathname + parsed.search).toLowerCase();
-      if (!/(detail|watch|series|drama|movie|show)/i.test(path)) continue;
-      const image = anchor.querySelector('img');
-      const titleNode = anchor.querySelector('h1,h2,h3,[class*="title" i],[class*="name" i]');
-      const title = String((image && image.alt) || (titleNode && titleNode.textContent) || anchor.textContent || '').replace(/\\s+/g, ' ').trim();
-      if (title.length < 2 || title.length > 160 || /^(home|search|login|登录|搜索|详情)$/i.test(title)) continue;
-      const key = href + '|' + title;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const cover = image ? (image.currentSrc || image.src || image.getAttribute('data-src') || '') : '';
-      const count = Number((title.match(/(\\d+)\\s*集/i) || [])[1]) || 0;
-      out.push({ url: href, title, cover, episodeCount: count });
-    }
-    return { results: out.slice(0, 80), title: document.title || '' };
-  })()`, true);
-  if (dramaDunyamPageBlocked(result)) throw new Error('DramaDunyam 被 Cloudflare Turnstile 拦截，请在人工验证窗口中完成验证后重新搜索');
-  const results = Array.isArray(result?.results) ? result.results : [];
-  return {
-    provider: 'dramadunyam', providerName: 'DramaDunyam', available: true, total: results.length,
-    results: results.map((item) => ({
-      provider: 'dramadunyam', providerName: 'DramaDunyam', id: item.url,
-      title: item.title, synopsis: '', cover: item.cover, episodeCount: item.episodeCount,
-      freeEpisodes: 0, access: 'direct', url: item.url, raw: item,
-    })),
-  };
-}
-
-async function dramaDunyamBrowserResolve(item) {
-  const win = getDramaDunyamWindow();
-  const url = String(item?.url || '');
-  if (!/^https:\/\/dramadunyam\.com\//i.test(url)) throw new Error('DramaDunyam 详情地址无效');
-  try { await win.loadURL(url, { userAgent: DRAMADUNYAM_UA }); } catch (error) { console.warn('[DramaDunyam] 详情页加载异常:', error.message); }
-  const data = await win.webContents.executeJavaScript(`(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 1800));
-    const bodyText = document.body ? document.body.innerText || '' : '';
-    if (/cloudflare|turnstile|正在进行安全验证|verify you are human|attention required/i.test(bodyText)) return { blocked: true, bodyText };
-    const title = String(document.querySelector('meta[property="og:title"]')?.content || document.querySelector('h1,h2')?.textContent || document.title || '').replace(/\\s+/g, ' ').trim();
-    const cover = String(document.querySelector('meta[property="og:image"]')?.content || document.querySelector('img')?.currentSrc || document.querySelector('img')?.src || '');
-    const episodes = [];
-    const seen = new Set();
-    for (const anchor of Array.from(document.querySelectorAll('a[href]'))) {
-      const href = anchor.href || '';
-      const text = String(anchor.textContent || '').replace(/\\s+/g, ' ').trim();
-      const match = text.match(/(?:第\\s*)?(\\d+)\\s*(?:集|話|episode|ep\\.?)/i) || href.match(/(?:episode|ep|watch|video)[\\/_-]?(\\d+)/i);
-      if (!match) continue;
-      const index = Number(match[1]);
-      if (!index || seen.has(href)) continue;
-      seen.add(href);
-      episodes.push({ id: href, episodeId: href, index, title: text || ('第' + index + '集'), downloadable: true, requiresLogin: false, access: 'direct' });
-    }
-    if (!episodes.length) {
-      const media = document.querySelector('video')?.currentSrc || document.querySelector('video')?.src || document.querySelector('source')?.src || '';
-      if (media) episodes.push({ id: media, episodeId: media, index: 1, title: '第1集', url: media, downloadable: true, requiresLogin: false, access: 'direct' });
-    }
-    return { title, cover, episodes };
-  })()`, true);
-  if (data?.blocked) throw new Error('DramaDunyam 被 Cloudflare Turnstile 拦截，请先在人工验证窗口中完成验证');
-  const episodes = Array.isArray(data?.episodes) ? data.episodes : [];
-  return { provider: 'dramadunyam', providerName: 'DramaDunyam', id: item.id, title: data.title || item.title, cover: data.cover || item.cover || '', total: episodes.length, episodes, url, accessNote: '下载时会在人工验证窗口中重新获取媒体地址。' };
-}
-
-async function dramaDunyamBrowserPlayback(ep) {
-  const win = getDramaDunyamWindow();
-  const url = String(ep?.url || ep?.episodeId || ep?.id || '');
-  if (!/^https:\/\//i.test(url)) throw new Error('DramaDunyam 分集地址无效');
-  if (!/^https:\/\/dramadunyam\.com\//i.test(url) && /\.(?:mp4|m3u8)(?:\?|$)/i.test(url)) return { kind: /\.m3u8(?:\?|$)/i.test(url) ? 'hls' : 'direct', url, headers: { Referer: 'https://dramadunyam.com/' } };
-  try { await win.loadURL(url, { userAgent: DRAMADUNYAM_UA }); } catch (error) { console.warn('[DramaDunyam] 分集页加载异常:', error.message); }
-  const media = await win.webContents.executeJavaScript(`(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    const bodyText = document.body ? document.body.innerText || '' : '';
-    if (/cloudflare|turnstile|正在进行安全验证|verify you are human|attention required/i.test(bodyText)) return { blocked: true };
-    const values = [];
-    const video = document.querySelector('video');
-    if (video) values.push(video.currentSrc || video.src || '');
-    for (const source of Array.from(document.querySelectorAll('video source[src], source[src]'))) values.push(source.src || '');
-    for (const entry of performance.getEntriesByType('resource')) values.push(entry.name || '');
-    const url = values.find((value) => /\\.(?:mp4|m3u8)(?:\\?|$)/i.test(value));
-    return { url: url || '' };
-  })()`, true);
-  if (media?.blocked) throw new Error('DramaDunyam 被 Cloudflare Turnstile 拦截，请先完成窗口中的人工验证');
-  if (!media?.url) throw new Error('DramaDunyam 页面未返回可下载媒体地址');
-  return { kind: /\.m3u8(?:\?|$)/i.test(media.url) ? 'hls' : 'direct', url: media.url, headers: { Referer: 'https://dramadunyam.com/' } };
-}
 
 // ===== 视频解码兼容性 =====
 // 平台视频是 HEVC(bytevc1)，Chromium 在 Windows 上只能靠硬件解码 HEVC。
@@ -2598,7 +2416,6 @@ async function restartLocalApiServer(settings = getCurrentSettings()) {
         }
         return status;
       },
-      openDramaDunyam: openDramaDunyamVerificationWindow,
     },
   });
   try {
@@ -2612,12 +2429,6 @@ async function restartLocalApiServer(settings = getCurrentSettings()) {
   }
 }
 
-providers.setDramaDunyamBrowserAdapter({
-  search: dramaDunyamBrowserSearch,
-  resolve: dramaDunyamBrowserResolve,
-  playback: dramaDunyamBrowserPlayback,
-});
-
 ipcMain.handle('platform-search', async (event, keyword) => {
   try {
     const q = String(keyword || '').trim();
@@ -2626,11 +2437,6 @@ ipcMain.handle('platform-search', async (event, keyword) => {
   } catch (error) {
     return { success: false, error: error.message };
   }
-});
-
-ipcMain.handle('platform-manual-verify-open', async (event, provider) => {
-  if (provider !== 'dramadunyam') return { success: false, error: '不支持的人工验证来源' };
-  return openDramaDunyamVerificationWindow();
 });
 
 ipcMain.handle('platform-resolve', async (event, item) => {

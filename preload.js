@@ -12,7 +12,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // 多平台公开资源搜索、解析与下载
   platformSearch: (keyword) => ipcRenderer.invoke('platform-search', keyword),
-  platformManualVerifyOpen: (provider) => ipcRenderer.invoke('platform-manual-verify-open', provider),
   platformResolve: (item) => ipcRenderer.invoke('platform-resolve', item),
   platformDownloadBatch: (payload) => ipcRenderer.invoke('platform-download-batch', payload),
   platformAuthStatus: () => ipcRenderer.invoke('platform-auth-status'),

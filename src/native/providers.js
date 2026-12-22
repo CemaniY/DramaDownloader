@@ -8,14 +8,9 @@ const request = axios.create({
 });
 
 let authCookies = {};
-let dramaDunyamBrowserAdapter = null;
 
 function setAuthCookies(next) {
   authCookies = { ...(next || {}) };
-}
-
-function setDramaDunyamBrowserAdapter(adapter) {
-  dramaDunyamBrowserAdapter = adapter || null;
 }
 
 function cookieForUrl(url) {
@@ -281,17 +276,12 @@ async function playbackNarto(ep) {
   return { kind: data.direct_play_is_hls ? 'hls' : 'direct', url: data.direct_play_url || data.play_url, headers: { Referer: 'https://narto-drama.com/' } };
 }
 
-const PROVIDER_LABELS = { freedrama: 'FreeDrama.ai', gcrush: 'Gcrush', souju5: '久久看剧', narto: 'Narto Drama', dramadunyam: 'DramaDunyam' };
+const PROVIDER_LABELS = { freedrama: 'FreeDrama.ai', gcrush: 'Gcrush', souju5: '久久看剧', narto: 'Narto Drama' };
 
-async function searchDramaDunyam(keyword) {
-  if (!dramaDunyamBrowserAdapter?.search) throw new Error('DramaDunyam 被 Cloudflare Turnstile 拦截，需要人工验证后才能搜索');
-  return dramaDunyamBrowserAdapter.search(keyword);
-}
-
-async function searchAll(keyword, options = {}) {
+async function searchAll(keyword) {
   const jobs = [
     ['freedrama', searchFreeDrama], ['gcrush', searchGcrush], ['souju5', searchSouju5],
-    ['narto', searchNarto], ['dramadunyam', options.dramadunyam || searchDramaDunyam],
+    ['narto', searchNarto],
   ];
   const settled = await Promise.allSettled(jobs.map(([, fn]) => fn(keyword)));
   const sources = []; const results = [];
@@ -309,10 +299,6 @@ async function resolve(item) {
   if (item.provider === 'gcrush') return resolveGcrush(item);
   if (item.provider === 'souju5') return resolveSouju5(item);
   if (item.provider === 'narto') return resolveNarto(item);
-  if (item.provider === 'dramadunyam') {
-    if (!dramaDunyamBrowserAdapter?.resolve) throw new Error('DramaDunyam 需要先完成人工验证');
-    return dramaDunyamBrowserAdapter.resolve(item);
-  }
   throw new Error(`不支持的来源：${item.provider}`);
 }
 
@@ -320,11 +306,7 @@ async function playback(ep, provider) {
   if (provider === 'freedrama') return playbackFreeDrama(ep);
   if (provider === 'gcrush') return playbackGcrush(ep);
   if (provider === 'narto') return playbackNarto(ep);
-  if (provider === 'dramadunyam') {
-    if (!dramaDunyamBrowserAdapter?.playback) throw new Error('DramaDunyam 需要先完成人工验证');
-    return dramaDunyamBrowserAdapter.playback(ep);
-  }
   throw new Error('该来源没有客户端直链下载接口');
 }
 
-module.exports = { PROVIDER_LABELS, searchAll, resolve, playback, setAuthCookies, setDramaDunyamBrowserAdapter };
+module.exports = { PROVIDER_LABELS, searchAll, resolve, playback, setAuthCookies };

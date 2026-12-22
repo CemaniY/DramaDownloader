@@ -100,11 +100,6 @@ async function main() {
     inputSchema: { taskId: z.string() },
   }, async ({ taskId }) => textResult(await request('POST', `/downloads/${encodeURIComponent(taskId)}/retry`, {})));
 
-  server.registerTool('drama_open_verification', {
-    description: '打开 DramaDunyam Cloudflare 人工验证窗口。',
-    inputSchema: {},
-  }, async () => textResult(await request('POST', '/dramadunyam/verification/open', {})));
-
   await server.connect(new StdioServerTransport());
 }
 
