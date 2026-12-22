@@ -21,7 +21,7 @@ const OUT = path.join(DIST, 'release');
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const VERSION = pkg.version;
-const SLUG = pkg.name; // hongguo-downloader
+const SLUG = 'DramaDownloader';
 
 // 本地产物名（中文） -> Release 资产名（ASCII）
 const MAP = [
