@@ -2,7 +2,7 @@
  * prepare-release-assets.js —— 为 GitHub Release 准备 ASCII 文件名的资产
  *
  * 为什么需要：
- *   本地打包产物的文件名是中文（红果短剧下载器-1.0.0-win-x64.zip），
+ *   本地打包产物的文件名是中文（短漫剧下载器-1.0.0-win-x64.zip），
  *   但 GitHub 的 Release 资产接口会把文件名里的非 ASCII 字符直接过滤掉，
  *   变成 "-1.0.0-win-x64.zip"（gh CLI 与直连 API 都会这样）。
  *   所以上传前先把产物复制成 ASCII 文件名。
@@ -25,11 +25,11 @@ const SLUG = pkg.name; // hongguo-downloader
 
 // 本地产物名（中文） -> Release 资产名（ASCII）
 const MAP = [
-  { from: `红果短剧下载器-${VERSION}-win-x64.zip`, to: `${SLUG}-${VERSION}-win-x64.zip`, desc: '绿色版 zip（推荐）' },
-  { from: `红果短剧下载器-Setup-${VERSION}.exe`, to: `${SLUG}-${VERSION}-Setup.exe`, desc: 'NSIS 安装包' },
-  { from: `红果短剧下载器-${VERSION}-便携版.exe`, to: `${SLUG}-${VERSION}-portable.exe`, desc: '便携单文件' },
-  { from: `红果短剧下载器-${VERSION}-mac-arm64.dmg`, to: `${SLUG}-${VERSION}-mac-arm64.dmg`, desc: 'macOS Apple Silicon 安装包' },
-  { from: `红果短剧下载器-${VERSION}-mac-x64.dmg`, to: `${SLUG}-${VERSION}-mac-x64.dmg`, desc: 'macOS Intel 安装包' },
+  { from: `短漫剧下载器-${VERSION}-win-x64.zip`, to: `${SLUG}-${VERSION}-windows-x64.zip`, desc: 'Windows 绿色版 zip' },
+  { from: `短漫剧下载器-Setup-${VERSION}.exe`, to: `${SLUG}-${VERSION}-windows-x64-Setup.exe`, desc: 'Windows NSIS 安装包' },
+  { from: `短漫剧下载器-${VERSION}-便携版.exe`, to: `${SLUG}-${VERSION}-windows-x64-portable.exe`, desc: 'Windows 便携版 EXE' },
+  { from: `短漫剧下载器-${VERSION}-mac-arm64.dmg`, to: `${SLUG}-${VERSION}-mac-arm64.dmg`, desc: 'macOS Apple Silicon 安装包' },
+  { from: `短漫剧下载器-${VERSION}-mac-x64.dmg`, to: `${SLUG}-${VERSION}-mac-x64.dmg`, desc: 'macOS Intel 安装包' },
 ];
 
 function findInDist(name) {
@@ -65,7 +65,7 @@ function main() {
   }
 
   console.log('\n下一步（示例）：');
-  console.log(`  gh release create v${VERSION} --title "红果短剧下载器 v${VERSION}" \\`);
+  console.log(`  gh release create v${VERSION} --title "短漫剧下载器 v${VERSION}" \\`);
   console.log(`    --notes-file release-notes.md dist/release/*`);
   console.log('  或补传：gh release upload v' + VERSION + ' dist/release/* --clobber');
 }

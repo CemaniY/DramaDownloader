@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import './Browse.css';
-import { Film, RefreshCw, ExternalLink, Download, Play, Check, X, Sparkles } from './icons';
+import { Film, RefreshCw, ExternalLink, Download, Check, X, Sparkles } from './icons';
 
 /**
  * Browse —— 分类淘剧
@@ -9,7 +9,7 @@ import { Film, RefreshCw, ExternalLink, Download, Play, Check, X, Sparkles } fro
  *   内嵌浏览器嗅探分类页 -> 卡片(series_id/剧名/封面/集数/标签)
  *   点卡片 -> 复用 search-resolve 拉全集并写入短剧档案
  *         -> 复用 get-series-episodes 拿到每集「已下载/下载中/未下载」状态
- *         -> 跳播放器 或 走既有批量下载
+ *         -> 走既有批量下载
  */
 function Browse({ onNavigate }) {
   const [categories, setCategories] = useState([]);
@@ -218,18 +218,6 @@ function Browse({ onNavigate }) {
     }
   };
 
-  // 立即播放：优先从第一集已下载的开始
-  const playNow = async () => {
-    if (!detail) return;
-    const first = detail.episodes.find((e) => e.status === 'completed');
-    if (!first) {
-      showToast('这一集还没下载，先点「下载选中」再播放', 'error');
-      return;
-    }
-    await window.electronAPI.playSeries({ seriesId: detail.series_id, vidIndex: first.vid_index });
-    setDetail(null);
-  };
-
   const showBrowser = async () => {
     await window.electronAPI.searchWindowShow(true);
     showToast('已打开浏览器窗口，可手动操作；关闭后回到本页继续');
@@ -333,7 +321,7 @@ function Browse({ onNavigate }) {
                   )}
                   <div className="browse-hover">
                     <span className="browse-hover-play">
-                      <Play size={16} /> {dl && dl.completed > 0 ? '播放' : '查看'}
+                      <Download size={16} /> 查看详情
                     </span>
                   </div>
                 </div>
@@ -439,10 +427,6 @@ function Browse({ onNavigate }) {
                 </div>
 
                 <div className="browse-drawer-foot">
-                  <button className="btn btn-outline" onClick={playNow}>
-                    <Play size={15} />
-                    立即播放
-                  </button>
                   <div className="browse-foot-right">
                     <button
                       className="btn btn-primary"

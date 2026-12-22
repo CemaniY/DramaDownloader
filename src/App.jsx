@@ -1,17 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { Film, Download, Settings, Play, Sparkles } from './components/icons';
+import { Film, Download, Settings, Sparkles } from './components/icons';
 import PlatformDownload from './components/PlatformDownload';
 import HongguoDownload from './components/HongguoDownload';
 import DownloadManager from './components/DownloadManager';
 import SettingsPage from './components/Settings';
-import Player from './components/Player';
 import Browse from './components/Browse';
 
 const MENU = [
   { id: 'browse', label: '红果浏览', icon: Sparkles },
   { id: 'download', label: '全平台搜索', icon: Film },
   { id: 'hongguo', label: '红果下载', icon: Film },
-  { id: 'player', label: '播放', icon: Play },
   { id: 'manager', label: '下载管理', icon: Download },
   { id: 'settings', label: '设置', icon: Settings },
 ];
@@ -19,7 +17,6 @@ const MENU = [
 export default function App() {
   const [page, setPage] = useState('download');
   const [appInfo, setAppInfo] = useState(null); // { version, brand, appName }
-  const [playerTarget, setPlayerTarget] = useState(null); // 浏览页点播 -> 播放页选中
 
   useEffect(() => {
     window.electronAPI.getAppInfo().then((info) => {
@@ -27,12 +24,11 @@ export default function App() {
     });
   }, []);
 
-  // 主进程发来的导航指令（例如浏览页点「立即播放」）
+  // 主进程发来的导航指令
   useEffect(() => {
     if (!window.electronAPI.onNavigate) return undefined;
     return window.electronAPI.onNavigate((data) => {
-      if (!data || !data.page) return;
-      if (data.payload) setPlayerTarget({ ...data.payload, ts: Date.now() });
+      if (!data || !data.page || data.page === 'player') return;
       setPage(data.page);
     });
   }, []);
@@ -41,8 +37,6 @@ export default function App() {
     switch (page) {
       case 'browse':
         return <Browse onNavigate={setPage} />;
-      case 'player':
-        return <Player target={playerTarget} onNavigate={setPage} />;
       case 'manager':
         return <DownloadManager onNavigate={setPage} />;
       case 'settings':

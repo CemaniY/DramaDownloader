@@ -108,6 +108,17 @@ function PlatformDownload({ onNavigate }) {
     finally { setAuthBusy(''); }
   };
 
+  const openManualVerify = async () => {
+    setAuthBusy('dramadunyam');
+    setError('');
+    try {
+      const result = await window.electronAPI.platformManualVerifyOpen('dramadunyam');
+      if (!result?.success) throw new Error(result?.error || '无法打开人工验证窗口');
+      setMessage('已打开 DramaDunyam 人工验证窗口，请在窗口中完成 Cloudflare 验证。完成后回到这里重新搜索。');
+    } catch (e) { setError(e.message); }
+    finally { setAuthBusy(''); }
+  };
+
   const logout = async (provider) => {
     setAuthBusy(provider);
     try { await window.electronAPI.platformAuthLogout(provider); await refreshAuthStatus(); }
@@ -146,7 +157,7 @@ function PlatformDownload({ onNavigate }) {
           ))}
         </div>
         {searchData && <div className="filter-row"><button className={sourceFilter === 'all' ? 'filter active' : 'filter'} onClick={() => setSourceFilter('all')}>全部 ({searchData.results.length})</button>{searchData.sources.filter((s) => s.available).map((s) => <button key={s.provider} className={sourceFilter === s.provider ? 'filter active' : 'filter'} onClick={() => setSourceFilter(s.provider)}>{s.providerName}</button>)}</div>}
-        {searchData?.sources.some((s) => s.available === false) && <div className="platform-notice"><AlertCircle size={15} /> {searchData.sources.filter((s) => s.available === false).map((s) => `${s.providerName}：${s.error}`).join('；')}</div>}
+        {searchData?.sources.some((s) => s.available === false) && <div className="platform-notice"><AlertCircle size={15} /><span>{searchData.sources.filter((s) => s.available === false).map((s) => `${s.providerName}：${s.error}`).join('；')}</span>{searchData.sources.some((s) => s.provider === 'dramadunyam' && s.available === false) && <button className="auth-button" onClick={openManualVerify} disabled={authBusy !== ''}>{authBusy === 'dramadunyam' ? '打开中…' : '打开人工验证窗口'}</button>}</div>}
       </div>
 
       {error && <div className="platform-alert error">{error}</div>}
